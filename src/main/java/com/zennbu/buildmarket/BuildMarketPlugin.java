@@ -196,8 +196,10 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
         return null;
     }
     private boolean pWorldAllowed(World world){
-        return getConfig().getStringList("settings.allowed-worlds").isEmpty()
-                ||getConfig().getStringList("settings.allowed-worlds").contains(world.getName());
+        List<String> disabled=getConfig().getStringList("settings.disabled-worlds");
+        if(disabled.stream().anyMatch(name->name.equalsIgnoreCase(world.getName())))return false;
+        List<String> allowed=getConfig().getStringList("settings.allowed-worlds");
+        return allowed.isEmpty()||allowed.stream().anyMatch(name->name.equalsIgnoreCase(world.getName()));
     }
     private void placePending(Player p){
         UUID uuid=p.getUniqueId();String id=pending.get(uuid);
