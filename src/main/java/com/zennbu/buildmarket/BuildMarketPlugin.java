@@ -292,7 +292,7 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
                     };
                     if(normalized!=0)blockData.rotate(turn);
                     target.setBlockData(blockData,false);
-                }catch(IllegalArgumentException ignored){target.setType(mat,false);}
+                }catch(RuntimeException ignored){target.setType(mat,false);}
             }
         }
     }
