@@ -19,6 +19,7 @@ The current native reader handles gzip-compressed Sponge-style palette schematic
 - `/buildmarket status`
 - `/buildmarket wand` (admin selection wand prototype)
 - `/buildmarket cancel` refunds an unplaced purchase
+- `/buildmarket preview` reopens an already-selected placement confirmation screen
 
 Players can rotate the paid placement wand by sneaking and right-clicking (0°, 90°, 180°, 270°). After selecting an anchor, a footprint outline and confirmation GUI are shown before blocks are placed. Sponge palette block states are preserved and directional states are rotated when supported. Legacy schematic support maps many common numeric block IDs, but legacy metadata, tile entities, inventories, signs, and every historical ID are not fully reproduced.
 
@@ -35,3 +36,10 @@ Players can rotate the paid placement wand by sneaking and right-clicking (0°, 
 - Legacy schematic conversion is best-effort; block metadata and tile-entity/container contents are not fully restored.
 - The preview is a footprint outline and dimensions, not a full ghost-block rendering.
 - Always test schematic files on a copy of the target world before production use.
+
+
+## Purchase safety
+- A pending purchase is recorded in `data.yml` so an unfinished purchase can be refunded when its owner next joins after a server restart.
+- The preview checks world allow-list, world height, world border, configured schematic size, and block overlap before enabling placement.
+- BuildMarket selection wands cannot be dropped.
+- Invalid, missing, or non-finite listing prices are rejected.
