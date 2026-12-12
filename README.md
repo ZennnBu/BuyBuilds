@@ -1,47 +1,23 @@
 # BuildMarket
 
-A Paper plugin for a Vault-powered schematic building marketplace.
+Paper 1.21.11 / Java 25 schematic marketplace. Vault is a soft dependency and a compatible economy provider is required for purchases. No WorldEdit dependency.
 
-## Target
-- Paper 1.21.11
-- Java 21 bytecode (runs on supported newer Java runtimes)
-- Vault + a compatible economy provider for purchases
-- No WorldEdit dependency
+## Setup
+1. Install Vault and an economy provider.
+2. Start the server once to generate `plugins/BuildMarket/`.
+3. Put schematic files in `plugins/BuildMarket/schematics/`.
+4. Add each file and its price to `buildings.yml`.
+5. Run `/buildmarket reload`.
 
-## Schematic folder
-On first startup the plugin creates:
+## Player flow
+`/buildmarket` -> click a listing -> Vault payment -> selection wand delivered -> right-click target block to paste.
 
-```text
-plugins/BuildMarket/
-├── schematics/
-├── config.yml
-├── buildings.yml
-└── data.yml (created by later purchase modules)
-```
+The current native reader handles gzip-compressed Sponge-style palette schematics and a limited set of legacy numeric block IDs. Legacy .schematic files using unsupported numeric IDs, block metadata, tile entities, or unsupported NBT variants will not reproduce perfectly. Test copies of important worlds before production use.
 
-Place schematic files in `schematics/` and configure listings in `buildings.yml`:
+## Admin
+- `/buildmarket reload`
+- `/buildmarket status`
+- `/buildmarket wand` (admin selection wand prototype)
+- `/buildmarket cancel` refunds an unplaced purchase
 
-```yaml
-buildings:
-  small-house:
-    name: "&aSmall House"
-    description: "&7A starter home"
-    file: "small-house.schem"
-    category: "Houses"
-    price: 500.0
-    enabled: true
-```
-
-Supported formats planned: Sponge `.schem` and legacy `.schematic`. The native readers and paste engine are being developed; this first repository milestone establishes the plugin project, configuration, folder setup, Vault hook and CI build.
-
-## Commands
-- `/buildmarket`
-- `/buildmarket status` (admin)
-- `/buildmarket reload` (admin)
-
-## Build
-Run `gradle clean build`. GitHub Actions uploads the compiled JAR as the `BuildMarket-JAR` artifact.
-
-
-## Current milestone
-The initial plugin bootstrap is committed. The CI workflow has been corrected and will compile the project on the next push. The marketplace GUI, wand selection, native schematic readers, rotation, and safe paid paste pipeline are the next implementation milestones.
+Rotation controls and richer previews are follow-up work; this build currently pastes at the clicked anchor with no interactive rotation GUI.

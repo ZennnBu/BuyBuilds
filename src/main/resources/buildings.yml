@@ -1,12 +1,11 @@
-# Add schematic files to the plugins/BuildMarket/schematics/ folder.
-# Then add an entry here. The 'file' value must match the filename exactly.
-# Supported targets: .schem and .schematic (reader support is being implemented).
-
+# Put schematic files in plugins/BuildMarket/schematics/
+# Add a matching entry below. Supported extensions: .schem and .schematic
 buildings:
   example-house:
     name: "&aExample House"
-    description: "&7A sample marketplace listing."
+    description: "&7Replace this sample with your own building."
     file: "example-house.schem"
     category: "Houses"
+    icon: BRICKS
     price: 500.0
     enabled: false
