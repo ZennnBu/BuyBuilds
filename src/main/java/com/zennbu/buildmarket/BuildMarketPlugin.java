@@ -293,14 +293,31 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
                 s.w=num(root.get("Width"));s.h=num(root.get("Height"));s.l=num(root.get("Length"));
                 if(s.w<1||s.h<1||s.l<1||((long)s.w*s.h*s.l)>500000)throw new IOException("Invalid dimensions");
                 s.blocks=new Material[s.w*s.h*s.l];
-                Object pal=root.get("Palette");Object raw=root.get("BlockData");
+                Map<?,?> spongeBlocks=root.get("Blocks") instanceof Map<?,?> nested?nested:null;
+                Object pal=root.get("Palette");
+                Object raw=root.get("BlockData");
+                if(spongeBlocks!=null){
+                    if(pal==null)pal=spongeBlocks.get("Palette");
+                    if(raw==null)raw=spongeBlocks.get("Data");
+                }
                 if(pal instanceof Map<?,?> palette&&raw instanceof byte[] bytes){
-                    Map<Integer,Material> byId=new HashMap<>();palette.forEach((k,v)->{Material m=Material.matchMaterial(String.valueOf(k));if(m!=null)byId.put(((Number)v).intValue(),m);});
+                    Map<Integer,Material> byId=new HashMap<>();
+                    for(Map.Entry<?,?> entry:palette.entrySet()){
+                        if(entry.getValue() instanceof Number number){
+                            Material material=Material.matchMaterial(String.valueOf(entry.getKey()));
+                            if(material!=null)byId.put(number.intValue(),material);
+                        }
+                    }
                     int[] values=varints(bytes,s.blocks.length);
                     for(int i=0;i<values.length;i++)s.blocks[i]=byId.getOrDefault(values[i],Material.AIR);
                 }else if(root.get("Blocks") instanceof byte[] legacy){
-                    byte[] data=root.get("Data") instanceof byte[] d?d:new byte[legacy.length];
-                    for(int i=0;i<Math.min(legacy.length,s.blocks.length);i++)s.blocks[i]=legacyMaterial(legacy[i]&255,data[i]&15);
+                    byte[] blockData=root.get("Data") instanceof byte[] d?d:new byte[legacy.length];
+                    byte[] add=root.get("AddBlocks") instanceof byte[] a?a:null;
+                    for(int i=0;i<Math.min(legacy.length,s.blocks.length);i++){
+                        int id=legacy[i]&255;
+                        if(add!=null&&i/2<add.length){int packed=add[i/2]&255;id|=((i&1)==0?(packed&15):((packed>>4)&15))<<8;}
+                        s.blocks[i]=legacyMaterial(id,blockData[i]&15);
+                    }
                 }else throw new IOException("Unsupported schematic NBT format");
                 return s;
             }
@@ -308,8 +325,21 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
         static int num(Object o){return o instanceof Number n?n.intValue():0;}
         static int[] varints(byte[] b,int expected)throws IOException{int[] out=new int[expected];int p=0;for(int i=0;i<expected;i++){int v=0,shift=0;while(true){if(p>=b.length||shift>28)throw new IOException("Invalid BlockData");int x=b[p++]&255;v|=(x&127)<<shift;if((x&128)==0)break;shift+=7;}out[i]=v;}return out;}
         static Material legacyMaterial(int id,int data){
-            String name=switch(id){case 0->"AIR";case 1->"STONE";case 2->"GRASS_BLOCK";case 3->"DIRT";case 4->"COBBLESTONE";case 5->"OAK_PLANKS";case 12->"SAND";case 13->"GRAVEL";case 17->"OAK_LOG";case 20->"GLASS";case 35->"WHITE_WOOL";case 41->"GOLD_BLOCK";case 42->"IRON_BLOCK";case 45->"BRICKS";case 49->"OBSIDIAN";case 50->"TORCH";case 54->"CHEST";case 57->"DIAMOND_BLOCK";case 58->"CRAFTING_TABLE";case 61->"FURNACE";case 64->"OAK_DOOR";case 85->"OAK_FENCE";case 98->"STONE_BRICKS";case 102->"GLASS_PANE";case 107->"OAK_FENCE_GATE";case 126->"OAK_SLAB";case 133->"EMERALD_BLOCK";case 155->"QUARTZ_BLOCK";case 159->"WHITE_TERRACOTTA";case 172->"TERRACOTTA";case 173->"COAL_BLOCK";default->"AIR";};
-            Material m=Material.matchMaterial(name);return m==null?Material.AIR:m;
+            String[] colors={"WHITE","ORANGE","MAGENTA","LIGHT_BLUE","YELLOW","LIME","PINK","GRAY","LIGHT_GRAY","CYAN","PURPLE","BLUE","BROWN","GREEN","RED","BLACK"};
+            String name=switch(id){
+                case 0->"AIR";case 1->switch(data){case 1->"GRANITE";case 2->"POLISHED_GRANITE";case 3->"DIORITE";case 4->"POLISHED_DIORITE";case 5->"ANDESITE";case 6->"POLISHED_ANDESITE";default->"STONE";};
+                case 2->"GRASS_BLOCK";case 3->switch(data){case 1->"COARSE_DIRT";case 2->"PODZOL";default->"DIRT";};
+                case 4->"COBBLESTONE";case 5->new String[]{"OAK_PLANKS","SPRUCE_PLANKS","BIRCH_PLANKS","JUNGLE_PLANKS","ACACIA_PLANKS","DARK_OAK_PLANKS"}[Math.min(data,5)];
+                case 6->new String[]{"OAK_SAPLING","SPRUCE_SAPLING","BIRCH_SAPLING","JUNGLE_SAPLING","ACACIA_SAPLING","DARK_OAK_SAPLING"}[Math.min(data,5)];
+                case 7->"BEDROCK";case 8,9->"WATER";case 10,11->"LAVA";case 12->"SAND";case 13->"GRAVEL";case 14->"GOLD_ORE";case 15->"IRON_ORE";case 16->"COAL_ORE";
+                case 17->new String[]{"OAK_LOG","SPRUCE_LOG","BIRCH_LOG","JUNGLE_LOG"}[Math.min(data&3,3)];
+                case 18->new String[]{"OAK_LEAVES","SPRUCE_LEAVES","BIRCH_LEAVES","JUNGLE_LEAVES"}[Math.min(data&3,3)];
+                case 19->"SPONGE";case 20->"GLASS";case 21->"LAPIS_ORE";case 22->"LAPIS_BLOCK";case 23->"DISPENSER";case 24->"SANDSTONE";case 25->"NOTE_BLOCK";
+                case 26->"RED_BED";case 27->"POWERED_RAIL";case 28->"DETECTOR_RAIL";case 29->"STICKY_PISTON";case 30->"COBWEB";case 31->"SHORT_GRASS";case 32->"DEAD_BUSH";case 33->"PISTON";case 34->"PISTON_HEAD";case 35->colors[Math.min(data&15,15)]+"_WOOL";
+                case 37->"DANDELION";case 38->"POPPY";case 39->"BROWN_MUSHROOM";case 40->"RED_MUSHROOM";case 41->"GOLD_BLOCK";case 42->"IRON_BLOCK";case 43,44->"STONE_SLAB";case 45->"BRICKS";case 46->"TNT";case 47->"BOOKSHELF";case 48->"MOSSY_COBBLESTONE";case 49->"OBSIDIAN";case 50->"TORCH";case 51->"FIRE";case 52->"SPAWNER";case 53->"OAK_STAIRS";case 54->"CHEST";case 56->"DIAMOND_ORE";case 57->"DIAMOND_BLOCK";case 58->"CRAFTING_TABLE";case 60->"FARMLAND";case 61,62->"FURNACE";case 63->"OAK_SIGN";case 64->"OAK_DOOR";case 65->"LADDER";case 66->"RAIL";case 67->"COBBLESTONE_STAIRS";case 68->"OAK_WALL_SIGN";case 69->"LEVER";case 70->"STONE_PRESSURE_PLATE";case 71->"IRON_DOOR";case 72->"OAK_PRESSURE_PLATE";case 73,74->"REDSTONE_ORE";case 75,76->"REDSTONE_TORCH";case 77->"STONE_BUTTON";case 78->"SNOW";case 79->"ICE";case 80->"SNOW_BLOCK";case 81->"CACTUS";case 82->"CLAY";case 83->"SUGAR_CANE";case 84->"JUKEBOX";case 85->"OAK_FENCE";case 86->"CARVED_PUMPKIN";case 87->"NETHERRACK";case 88->"SOUL_SAND";case 89->"GLOWSTONE";case 90->"NETHER_PORTAL";case 91->"JACK_O_LANTERN";case 92->"CAKE";case 93,94->"REPEATER";case 95->colors[Math.min(data&15,15)]+"_STAINED_GLASS";case 96->"OAK_TRAPDOOR";case 97->"INFESTED_STONE";case 98->switch(data){case 1->"MOSSY_STONE_BRICKS";case 2->"CRACKED_STONE_BRICKS";case 3->"CHISELED_STONE_BRICKS";default->"STONE_BRICKS";};case 99->"BROWN_MUSHROOM_BLOCK";case 100->"RED_MUSHROOM_BLOCK";case 101->"IRON_BARS";case 102->"GLASS_PANE";case 103->"MELON";case 106->"VINE";case 107->"OAK_FENCE_GATE";case 108->"BRICK_STAIRS";case 109->"STONE_BRICK_STAIRS";case 110->"MYCELIUM";case 111->"LILY_PAD";case 112->"NETHER_BRICKS";case 113->"NETHER_BRICK_FENCE";case 114->"NETHER_BRICK_STAIRS";case 116->"ENCHANTING_TABLE";case 117->"BREWING_STAND";case 118->"CAULDRON";case 119->"END_PORTAL";case 120->"END_PORTAL_FRAME";case 121->"END_STONE";case 122->"DRAGON_EGG";case 123,124->"REDSTONE_LAMP";case 125,126->"OAK_SLAB";case 127->"COCOA";case 128->"SANDSTONE_STAIRS";case 129->"EMERALD_ORE";case 130->"ENDER_CHEST";case 131->"TRIPWIRE_HOOK";case 132->"TRIPWIRE";case 133->"EMERALD_BLOCK";case 134->"SPRUCE_STAIRS";case 135->"BIRCH_STAIRS";case 136->"JUNGLE_STAIRS";case 137->"COMMAND_BLOCK";case 138->"BEACON";case 139->"COBBLESTONE_WALL";case 140->"FLOWER_POT";case 141->"CARROTS";case 142->"POTATOES";case 143->"OAK_BUTTON";case 145->"ANVIL";case 146->"TRAPPED_CHEST";case 147->"LIGHT_WEIGHTED_PRESSURE_PLATE";case 148->"HEAVY_WEIGHTED_PRESSURE_PLATE";case 149,150->"COMPARATOR";case 151->"DAYLIGHT_DETECTOR";case 152->"REDSTONE_BLOCK";case 153->"NETHER_QUARTZ_ORE";case 154->"HOPPER";case 155->"QUARTZ_BLOCK";case 156->"QUARTZ_STAIRS";case 157->"ACTIVATOR_RAIL";case 158->"DROPPER";case 159->colors[Math.min(data&15,15)]+"_TERRACOTTA";case 160->"WHITE_STAINED_GLASS_PANE";case 161->"ACACIA_LEAVES";case 162->"ACACIA_LOG";case 163->"ACACIA_STAIRS";case 164->"DARK_OAK_STAIRS";case 165->"SLIME_BLOCK";case 166->"BARRIER";case 167->"IRON_TRAPDOOR";case 168->"PRISMARINE";case 169->"SEA_LANTERN";case 170->"HAY_BLOCK";case 171->colors[Math.min(data&15,15)]+"_CARPET";case 172->"TERRACOTTA";case 173->"COAL_BLOCK";case 174->"PACKED_ICE";case 175->"SUNFLOWER";case 179->"RED_SANDSTONE";case 180->"RED_SANDSTONE_STAIRS";case 181,182->"RED_SANDSTONE_SLAB";case 183->"SPRUCE_FENCE_GATE";case 184->"BIRCH_FENCE_GATE";case 185->"JUNGLE_FENCE_GATE";case 186->"DARK_OAK_FENCE_GATE";case 187->"ACACIA_FENCE_GATE";case 188->"SPRUCE_FENCE";case 189->"BIRCH_FENCE";case 190->"JUNGLE_FENCE";case 191->"DARK_OAK_FENCE";case 192->"ACACIA_FENCE";case 198->"END_ROD";case 199->"CHORUS_PLANT";case 200->"CHORUS_FLOWER";case 201->"PURPUR_BLOCK";case 202->"PURPUR_PILLAR";case 203->"PURPUR_STAIRS";case 204,205->"PURPUR_SLAB";case 206->"END_STONE_BRICKS";case 207->"BEETROOTS";case 208->"GRASS_PATH";case 209->"END_GATEWAY";case 210->"REPEATING_COMMAND_BLOCK";case 211->"CHAIN_COMMAND_BLOCK";case 212->"FROSTED_ICE";case 213->"MAGMA_BLOCK";case 214->"NETHER_WART_BLOCK";case 215->"RED_NETHER_BRICKS";case 216->"BONE_BLOCK";case 217->"STRUCTURE_VOID";case 218->"OBSERVER";case 219,220,221,222,223,224,225,226,227,228,229,230,231,232,233,234->"SHULKER_BOX";case 235,236,237,238,239,240,241,242,243,244,245,246,247,248,249,250->"WHITE_GLAZED_TERRACOTTA";case 251->colors[Math.min(data&15,15)]+"_CONCRETE";case 252->colors[Math.min(data&15,15)]+"_CONCRETE_POWDER";case 255->"STRUCTURE_BLOCK";default->"AIR";
+            };
+            Material material=Material.matchMaterial(name);
+            return material==null?Material.AIR:material;
         }
     }
     private static final class Nbt{
