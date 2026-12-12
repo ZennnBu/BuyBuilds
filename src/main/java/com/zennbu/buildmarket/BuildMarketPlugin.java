@@ -107,6 +107,7 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
         p.openInventory(inv);
     }
     private void confirm(Player p,String id){
+        if(pending.containsKey(p.getUniqueId())){p.sendMessage(msg("&cYou already have an unplaced purchase. Use /buildmarket cancel first."));return;}
         double price=listings.getDouble("buildings."+id+".price");
         if(economy==null){p.sendMessage(msg("&cVault economy is unavailable."));return;}
         if(!validListing(id)){p.sendMessage(msg("&cThis schematic is missing or disabled."));return;}
@@ -173,10 +174,18 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
             getLogger().warning("Paste failed: "+ex.getMessage());
         }
     }
+    private void removePaidWands(Player p){
+        for(int slot=0;slot<p.getInventory().getSize();slot++){
+            ItemStack stack=p.getInventory().getItem(slot);
+            if(stack==null||!stack.hasItemMeta())continue;
+            Byte kind=stack.getItemMeta().getPersistentDataContainer().get(wandKey,PersistentDataType.BYTE);
+            if(kind!=null&&kind==1)p.getInventory().setItem(slot,null);
+        }
+    }
     private void cancel(Player p){
         String id=pending.remove(p.getUniqueId());
         if(id!=null&&economy!=null){economy.depositPlayer(p,listings.getDouble("buildings."+id+".price"));p.sendMessage(msg("&ePurchase cancelled; payment refunded."));}
-        rotations.remove(p.getUniqueId()); selections.remove(p.getUniqueId());
+        rotations.remove(p.getUniqueId()); selections.remove(p.getUniqueId());removePaidWands(p);
         previewAnchors.remove(p.getUniqueId());previewSchematics.remove(p.getUniqueId());
     }
     @Override public boolean onCommand(CommandSender s,Command c,String label,String[] a){
@@ -297,7 +306,7 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
         }
     }
     @EventHandler public void onQuit(PlayerQuitEvent e){
-        Player p=e.getPlayer();UUID uuid=p.getUniqueId();String id=pending.remove(uuid);
+        Player p=e.getPlayer();UUID uuid=p.getUniqueId();String id=pending.remove(uuid);removePaidWands(p);
         if(id!=null&&economy!=null){economy.depositPlayer(p,listings.getDouble("buildings."+id+".price"));getLogger().info("Refunded pending BuildMarket purchase for "+p.getName()+" after disconnect.");}
         rotations.remove(uuid);selections.remove(uuid);shopPages.remove(uuid);shopCategories.remove(uuid);previewAnchors.remove(uuid);previewSchematics.remove(uuid);
     }
