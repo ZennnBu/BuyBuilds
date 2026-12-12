@@ -3,5 +3,6 @@ settings:
   max-schematic-blocks: 100000
   prevent-overlap: true
   allowed-worlds: []
+  disabled-worlds: []
 messages:
   prefix: "&6&lBuildMarket &8» &r"
