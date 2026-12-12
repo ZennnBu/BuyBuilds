@@ -14,6 +14,7 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.inventory.*;
 import org.bukkit.event.player.*;
 import org.bukkit.inventory.*;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.RegisteredServiceProvider;
@@ -355,6 +356,24 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
                 }catch(RuntimeException ignored){target.setType(mat,false);}
             }
         }
+        restoreContainerData(s,anchor,normalized);
+    }
+    private void restoreContainerData(Schematic schematic,Location anchor,int rotation){
+        for(BlockEntityData entity:schematic.blockEntities){
+            int rx,rz;
+            if(rotation==1){rx=schematic.l-1-entity.z;rz=entity.x;}
+            else if(rotation==2){rx=schematic.w-1-entity.x;rz=schematic.l-1-entity.z;}
+            else if(rotation==3){rx=entity.z;rz=schematic.w-1-entity.x;}
+            else{rx=entity.x;rz=entity.z;}
+            org.bukkit.block.BlockState state=anchor.clone().add(rx,entity.y,rz).getBlock().getState();
+            if(!(state instanceof InventoryHolder holder))continue;
+            Inventory inventory=holder.getInventory();
+            for(ContainerItem item:entity.items){
+                if(item.slot<0||item.slot>=inventory.getSize()||item.material==null||item.material.isAir()||item.amount<1)continue;
+                inventory.setItem(item.slot,new ItemStack(item.material,Math.min(item.amount,item.material.getMaxStackSize())));
+            }
+            state.update(true,false);
+        }
     }
     @EventHandler public void onJoin(PlayerJoinEvent e){
         Player p=e.getPlayer();UUID uuid=p.getUniqueId();Double amount=restartRefunds.get(uuid);
@@ -375,9 +394,12 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
         if(id!=null&&economy!=null){double amount=listings.getDouble("buildings."+id+".price");economy.depositPlayer(p,amount);clearRestartRefund(uuid);getLogger().info("Refunded pending BuildMarket purchase for "+p.getName()+" after disconnect.");}
         rotations.remove(uuid);selections.remove(uuid);shopPages.remove(uuid);shopCategories.remove(uuid);previewAnchors.remove(uuid);previewSchematics.remove(uuid);
     }
+    private record ContainerItem(int slot,int amount,Material material){}
+    private record BlockEntityData(int x,int y,int z,List<ContainerItem> items){}
     private static final class Selection{Location a,b;}
     private static final class Schematic{
         int w,h,l;Material[] blocks;String[] blockStates;
+        List<BlockEntityData> blockEntities=new ArrayList<>();
         static Schematic load(File f)throws Exception{
             if(!f.isFile())throw new FileNotFoundException(f.getName());
             try(DataInputStream in=new DataInputStream(new BufferedInputStream(new GZIPInputStream(Files.newInputStream(f.toPath()))))){
@@ -417,6 +439,28 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
                         s.blocks[i]=legacyMaterial(id,blockData[i]&15);
                     }
                 }else throw new IOException("Unsupported schematic NBT format");
+                Object rawEntities=root.get("BlockEntities");
+                if(!(rawEntities instanceof List<?>))rawEntities=root.get("TileEntities");
+                if(rawEntities instanceof List<?> entities){
+                    for(Object rawEntity:entities){
+                        if(!(rawEntity instanceof Map<?,?> entity))continue;
+                        int ex=num(entity.get("x")),ey=num(entity.get("y")),ez=num(entity.get("z"));
+                        if(ex<0||ex>=s.w||ey<0||ey>=s.h||ez<0||ez>=s.l)continue;
+                        List<ContainerItem> contents=new ArrayList<>();
+                        Object rawItems=entity.get("Items");
+                        if(rawItems instanceof List<?> items)for(Object rawItem:items){
+                            if(!(rawItem instanceof Map<?,?> stack))continue;
+                            int slot=num(stack.get("Slot"));
+                            int amount=num(stack.containsKey("Count")?stack.get("Count"):stack.get("count"));
+                            Object rawId=stack.get("id");
+                            if(!(rawId instanceof String itemId))continue;
+                            String materialName=itemId.startsWith("minecraft:")?itemId.substring(10):itemId;
+                            Material material=Material.matchMaterial(materialName);
+                            contents.add(new ContainerItem(slot,amount,material));
+                        }
+                        s.blockEntities.add(new BlockEntityData(ex,ey,ez,contents));
+                    }
+                }
                 return s;
             }
         }
