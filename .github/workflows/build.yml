@@ -9,7 +9,8 @@ on:
 
 permissions:
   contents: read
- njobs:
+
+jobs:
   build:
     name: Compile plugin
     runs-on: ubuntu-latest
