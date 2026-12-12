@@ -210,9 +210,10 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
             pending.remove(uuid);rotations.remove(uuid);previewAnchors.remove(uuid);previewSchematics.remove(uuid);clearRestartRefund(uuid);
             p.closeInventory();p.sendMessage(msg("&aBuilding placed! Purchase consumed."));
         }catch(Exception ex){
-            economy.depositPlayer(p,listings.getDouble("buildings."+id+".price"));
-            pending.remove(uuid);rotations.remove(uuid);previewAnchors.remove(uuid);previewSchematics.remove(uuid);clearRestartRefund(uuid);
-            p.closeInventory();p.sendMessage(msg("&cPlacement failed; payment refunded."));
+            var refund=economy.depositPlayer(p,listings.getDouble("buildings."+id+".price"));
+            pending.remove(uuid);rotations.remove(uuid);previewAnchors.remove(uuid);previewSchematics.remove(uuid);
+            if(refund.transactionSuccess())clearRestartRefund(uuid);
+            p.closeInventory();p.sendMessage(msg(refund.transactionSuccess()?"&cPlacement failed; payment refunded.":"&cPlacement failed; refund is saved for your next join."));
             getLogger().warning("Paste failed: "+ex.getMessage());
         }
     }
@@ -226,7 +227,12 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
     }
     private void cancel(Player p){
         String id=pending.remove(p.getUniqueId());
-        if(id!=null&&economy!=null){double amount=listings.getDouble("buildings."+id+".price");economy.depositPlayer(p,amount);clearRestartRefund(p.getUniqueId());p.sendMessage(msg("&ePurchase cancelled; payment refunded."));}
+        if(id!=null){
+            double amount=listings.getDouble("buildings."+id+".price");
+            if(economy!=null&&economy.depositPlayer(p,amount).transactionSuccess()){
+                clearRestartRefund(p.getUniqueId());p.sendMessage(msg("&ePurchase cancelled; payment refunded."));
+            }else p.sendMessage(msg("&cRefund is pending. It will be retried when your economy provider is available."));
+        }
         rotations.remove(p.getUniqueId()); selections.remove(p.getUniqueId());removePaidWands(p);
         previewAnchors.remove(p.getUniqueId());previewSchematics.remove(p.getUniqueId());
     }
@@ -391,7 +397,12 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
     }
     @EventHandler public void onQuit(PlayerQuitEvent e){
         Player p=e.getPlayer();UUID uuid=p.getUniqueId();String id=pending.remove(uuid);removePaidWands(p);
-        if(id!=null&&economy!=null){double amount=listings.getDouble("buildings."+id+".price");economy.depositPlayer(p,amount);clearRestartRefund(uuid);getLogger().info("Refunded pending BuildMarket purchase for "+p.getName()+" after disconnect.");}
+        if(id!=null){
+            double amount=listings.getDouble("buildings."+id+".price");
+            if(economy!=null&&economy.depositPlayer(p,amount).transactionSuccess()){
+                clearRestartRefund(uuid);getLogger().info("Refunded pending BuildMarket purchase for "+p.getName()+" after disconnect.");
+            }else saveRestartRefund(uuid,amount);
+        }
         rotations.remove(uuid);selections.remove(uuid);shopPages.remove(uuid);shopCategories.remove(uuid);previewAnchors.remove(uuid);previewSchematics.remove(uuid);
     }
     private record ContainerItem(int slot,int amount,Material material){}
