@@ -21,3 +21,11 @@ The current native reader handles gzip-compressed Sponge-style palette schematic
 - `/buildmarket cancel` refunds an unplaced purchase
 
 Rotation controls and richer previews are follow-up work; this build currently pastes at the clicked anchor with no interactive rotation GUI.
+
+
+## Recent implementation batch
+- Added category cycling and page navigation in the marketplace GUI.
+- Added 0/90/180/270-degree rotation selection (sneak + right-click with the paid wand).
+- Added world-height and world-border checks before placement.
+- Pending purchases are refunded if a player disconnects before placement.
+- Failed or cancelled placements clear their rotation state and refund the purchase.
