@@ -1,0 +1,15 @@
+settings:
+  currency-symbol: "$"
+  selection-wand: BLAZE_ROD
+  max-selection-blocks: 100000
+  max-schematic-blocks: 100000
+  prevent-overlap: true
+  allowed-worlds: []
+  paste-batch-size: 4000
+  paste-delay-ticks: 1
+
+messages:
+  prefix: "&6&lBuildMarket &8» &r"
+  no-permission: "&cYou don't have permission."
+  player-only: "&cThis command can only be used in-game."
+  vault-missing: "&cVault economy was not found. Install Vault and a compatible economy provider."

@@ -1,0 +1,19 @@
+name: BuildMarket
+version: '${version}'
+main: com.zennbu.buildmarket.BuildMarketPlugin
+api-version: '1.21'
+author: Zennbu
+description: Buy and place schematic buildings with an in-game marketplace.
+softdepend: [Vault]
+commands:
+  buildmarket:
+    description: Open the BuildMarket menu and manage the plugin.
+    usage: /buildmarket [reload|wand|status]
+    aliases: [bm, builds]
+permissions:
+  buildmarket.admin:
+    description: Allows administration of BuildMarket.
+    default: op
+  buildmarket.use:
+    description: Allows use of the BuildMarket marketplace.
+    default: true
