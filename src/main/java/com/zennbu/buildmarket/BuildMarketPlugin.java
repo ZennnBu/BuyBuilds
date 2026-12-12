@@ -32,6 +32,9 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
     private final Map<UUID, Integer> rotations = new HashMap<>();
     private final Map<UUID, Integer> shopPages = new HashMap<>();
     private final Map<UUID, String> shopCategories = new HashMap<>();
+    private final Map<UUID, Location> previewAnchors = new HashMap<>();
+    private final Map<UUID, Schematic> previewSchematics = new HashMap<>();
+    private final String previewTitle = color("&8&lCONFIRM BUILD PLACEMENT");
     private NamespacedKey wandKey, listingKey, actionKey;
 
     @Override public void onEnable() {
@@ -118,10 +121,61 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
         p.sendMessage(msg("&aPurchase successful! Selection wand delivered. Right-click your desired placement anchor."));
         p.closeInventory();
     }
+    private void openPreview(Player p, Schematic schematic, Location anchor, int rotation) {
+        UUID uuid=p.getUniqueId();
+        previewAnchors.put(uuid,anchor.clone());
+        previewSchematics.put(uuid,schematic);
+        int width=(rotation%2==0?schematic.w:schematic.l), length=(rotation%2==0?schematic.l:schematic.w);
+        Inventory inv=Bukkit.createInventory(null,27,previewTitle);
+        inv.setItem(11,actionItem(Material.LIME_CONCRETE,"&aConfirm placement", "confirm",
+                List.of("&7Size: &f"+width+" x "+schematic.h+" x "+length,
+                        "&7Rotation: &f"+(rotation*90)+" degrees",
+                        "&eClick to place and consume purchase")));
+        inv.setItem(13,item(Material.MAP,"&6Placement preview",List.of(
+                "&7Anchor: &f"+anchor.getBlockX()+", "+anchor.getBlockY()+", "+anchor.getBlockZ(),
+                "&7World: &f"+anchor.getWorld().getName(),
+                "&7Outline particles mark the footprint.")));
+        inv.setItem(15,actionItem(Material.RED_CONCRETE,"&cCancel purchase","cancel",
+                List.of("&7Cancel and refund your payment.")));
+        p.openInventory(inv);
+        drawPreview(p,schematic,anchor,rotation);
+    }
+    private ItemStack actionItem(Material material,String name,String action,List<String> lore){
+        ItemStack it=item(material,name,lore);ItemMeta meta=it.getItemMeta();
+        meta.getPersistentDataContainer().set(actionKey,PersistentDataType.STRING,action);it.setItemMeta(meta);return it;
+    }
+    private void drawPreview(Player p,Schematic schematic,Location anchor,int rotation){
+        int width=(rotation%2==0?schematic.w:schematic.l), length=(rotation%2==0?schematic.l:schematic.w);
+        int step=Math.max(1,Math.max(width,length)/60);
+        for(int x=0;x<=width;x+=step)for(int z:new int[]{0,length}){
+            p.spawnParticle(Particle.END_ROD,anchor.clone().add(x,0,z),1,0,0,0,0);
+            p.spawnParticle(Particle.END_ROD,anchor.clone().add(x,schematic.h,z),1,0,0,0,0);
+        }
+        for(int z=0;z<=length;z+=step)for(int x:new int[]{0,width}){
+            p.spawnParticle(Particle.END_ROD,anchor.clone().add(x,0,z),1,0,0,0,0);
+            p.spawnParticle(Particle.END_ROD,anchor.clone().add(x,schematic.h,z),1,0,0,0,0);
+        }
+    }
+    private void placePending(Player p){
+        UUID uuid=p.getUniqueId();String id=pending.get(uuid);
+        Schematic schematic=previewSchematics.get(uuid);Location anchor=previewAnchors.get(uuid);
+        if(id==null||schematic==null||anchor==null){p.sendMessage(msg("&cPlacement preview expired. Please select a location again."));return;}
+        try{
+            paste(p,schematic,anchor,rotations.getOrDefault(uuid,0));
+            pending.remove(uuid);rotations.remove(uuid);previewAnchors.remove(uuid);previewSchematics.remove(uuid);
+            p.closeInventory();p.sendMessage(msg("&aBuilding placed! Purchase consumed."));
+        }catch(Exception ex){
+            economy.depositPlayer(p,listings.getDouble("buildings."+id+".price"));
+            pending.remove(uuid);rotations.remove(uuid);previewAnchors.remove(uuid);previewSchematics.remove(uuid);
+            p.closeInventory();p.sendMessage(msg("&cPlacement failed; payment refunded."));
+            getLogger().warning("Paste failed: "+ex.getMessage());
+        }
+    }
     private void cancel(Player p){
         String id=pending.remove(p.getUniqueId());
         if(id!=null&&economy!=null){economy.depositPlayer(p,listings.getDouble("buildings."+id+".price"));p.sendMessage(msg("&ePurchase cancelled; payment refunded."));}
         rotations.remove(p.getUniqueId()); selections.remove(p.getUniqueId());
+        previewAnchors.remove(p.getUniqueId());previewSchematics.remove(p.getUniqueId());
     }
     @Override public boolean onCommand(CommandSender s,Command c,String label,String[] a){
         if(a.length==0){if(!(s instanceof Player p)){s.sendMessage("Players only.");return true;} if(!p.hasPermission("buildmarket.use")){p.sendMessage(msg("&cNo permission."));return true;}openShop(p,0);return true;}
@@ -137,7 +191,16 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
     }
     @Override public List<String> onTabComplete(CommandSender s,Command c,String a,String[] args){return args.length==1?List.of("reload","wand","cancel","status").stream().filter(x->x.startsWith(args[0].toLowerCase())).toList():List.of();}
     @EventHandler public void onClick(InventoryClickEvent e){
-        if(!(e.getWhoClicked() instanceof Player p)||!e.getView().getTitle().equals(color("&8&lBUILD &6&lMARKET")))return;
+        if(!(e.getWhoClicked() instanceof Player p))return;
+        if(e.getView().getTitle().equals(previewTitle)){
+            e.setCancelled(true);if(e.getCurrentItem()==null)return;
+            ItemMeta previewMeta=e.getCurrentItem().getItemMeta();if(previewMeta==null)return;
+            String action=previewMeta.getPersistentDataContainer().get(actionKey,PersistentDataType.STRING);
+            if("confirm".equals(action)){placePending(p);return;}
+            if("cancel".equals(action)){cancel(p);p.closeInventory();p.sendMessage(msg("&ePurchase cancelled; payment refunded."));}
+            return;
+        }
+        if(!e.getView().getTitle().equals(color("&8&lBUILD &6&lMARKET")))return;
         e.setCancelled(true); if(e.getCurrentItem()==null)return;
         ItemMeta meta=e.getCurrentItem().getItemMeta();if(meta==null)return;
         String id=meta.getPersistentDataContainer().get(listingKey,PersistentDataType.STRING);
@@ -171,14 +234,15 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
             String id=pending.get(p.getUniqueId());if(id==null){p.sendMessage(msg("&cNo active purchase."));return;}
             Location anchor=b.getLocation().add(0,1,0);
             p.getInventory().removeItem(e.getItem());
+            int selectedRotation=rotations.getOrDefault(p.getUniqueId(),0);
             getServer().getScheduler().runTaskAsynchronously(this,()->{
                 try{
                     File schematicFile=new File(schematicDir,listings.getString("buildings."+id+".file"));
                     Schematic sch=Schematic.load(schematicFile);
                     getServer().getScheduler().runTask(this,()->{
                         if(!p.isOnline()||!id.equals(pending.get(p.getUniqueId())))return;
-                        try{paste(p,sch,anchor,rotations.getOrDefault(p.getUniqueId(),0));pending.remove(p.getUniqueId());rotations.remove(p.getUniqueId());p.sendMessage(msg("&aBuilding placed! Purchase consumed."));}
-                        catch(Exception ex){economy.depositPlayer(p,listings.getDouble("buildings."+id+".price"));pending.remove(p.getUniqueId());rotations.remove(p.getUniqueId());p.sendMessage(msg("&cPaste failed; payment refunded."));getLogger().warning("Paste failed: "+ex.getMessage());}
+                        try{openPreview(p,sch,anchor,selectedRotation);}
+                        catch(Exception ex){economy.depositPlayer(p,listings.getDouble("buildings."+id+".price"));pending.remove(p.getUniqueId());rotations.remove(p.getUniqueId());p.sendMessage(msg("&cPreview failed; payment refunded."));}
                     });
                 }catch(Exception ex){getServer().getScheduler().runTask(this,()->{
                         if(!p.isOnline()||!id.equals(pending.get(p.getUniqueId())))return;
@@ -217,7 +281,7 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
     @EventHandler public void onQuit(PlayerQuitEvent e){
         Player p=e.getPlayer();UUID uuid=p.getUniqueId();String id=pending.remove(uuid);
         if(id!=null&&economy!=null){economy.depositPlayer(p,listings.getDouble("buildings."+id+".price"));getLogger().info("Refunded pending BuildMarket purchase for "+p.getName()+" after disconnect.");}
-        rotations.remove(uuid);selections.remove(uuid);shopPages.remove(uuid);shopCategories.remove(uuid);
+        rotations.remove(uuid);selections.remove(uuid);shopPages.remove(uuid);shopCategories.remove(uuid);previewAnchors.remove(uuid);previewSchematics.remove(uuid);
     }
     private static final class Selection{Location a,b;}
     private static final class Schematic{
