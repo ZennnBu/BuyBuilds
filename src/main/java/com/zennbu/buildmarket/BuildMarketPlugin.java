@@ -210,7 +210,7 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
             p.closeInventory();p.sendMessage(msg("&aBuilding placed! Purchase consumed."));
         }catch(Exception ex){
             economy.depositPlayer(p,listings.getDouble("buildings."+id+".price"));
-            pending.remove(uuid);rotations.remove(uuid);previewAnchors.remove(uuid);previewSchematics.remove(uuid);
+            pending.remove(uuid);rotations.remove(uuid);previewAnchors.remove(uuid);previewSchematics.remove(uuid);clearRestartRefund(uuid);
             p.closeInventory();p.sendMessage(msg("&cPlacement failed; payment refunded."));
             getLogger().warning("Paste failed: "+ex.getMessage());
         }
@@ -305,11 +305,11 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
                     getServer().getScheduler().runTask(this,()->{
                         if(!p.isOnline()||!id.equals(pending.get(p.getUniqueId())))return;
                         try{openPreview(p,sch,anchor,selectedRotation);}
-                        catch(Exception ex){economy.depositPlayer(p,listings.getDouble("buildings."+id+".price"));pending.remove(p.getUniqueId());rotations.remove(p.getUniqueId());p.sendMessage(msg("&cPreview failed; payment refunded."));}
+                        catch(Exception ex){economy.depositPlayer(p,listings.getDouble("buildings."+id+".price"));pending.remove(p.getUniqueId());rotations.remove(p.getUniqueId());clearRestartRefund(p.getUniqueId());p.sendMessage(msg("&cPreview failed; payment refunded."));}
                     });
                 }catch(Exception ex){getServer().getScheduler().runTask(this,()->{
                         if(!p.isOnline()||!id.equals(pending.get(p.getUniqueId())))return;
-                        economy.depositPlayer(p,listings.getDouble("buildings."+id+".price"));pending.remove(p.getUniqueId());rotations.remove(p.getUniqueId());p.sendMessage(msg("&cCould not read schematic; payment refunded."));getLogger().warning("Schematic read failed: "+ex.getMessage());});}
+                        economy.depositPlayer(p,listings.getDouble("buildings."+id+".price"));pending.remove(p.getUniqueId());rotations.remove(p.getUniqueId());clearRestartRefund(p.getUniqueId());p.sendMessage(msg("&cCould not read schematic; payment refunded."));getLogger().warning("Schematic read failed: "+ex.getMessage());});}
             });
         }
     }
