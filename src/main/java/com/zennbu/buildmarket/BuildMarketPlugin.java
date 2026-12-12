@@ -29,6 +29,9 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
     private File listingsFile, dataFile, schematicDir;
     private final Map<UUID, Selection> selections = new HashMap<>();
     private final Map<UUID, String> pending = new HashMap<>();
+    private final Map<UUID, Integer> rotations = new HashMap<>();
+    private final Map<UUID, Integer> shopPages = new HashMap<>();
+    private final Map<UUID, String> shopCategories = new HashMap<>();
     private NamespacedKey wandKey, listingKey, actionKey;
 
     @Override public void onEnable() {
@@ -73,12 +76,18 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
         catch(IOException e){return false;}
     }
     private void openShop(Player p,int page){
+        int safePage=Math.max(0,page); shopPages.put(p.getUniqueId(),safePage);
         Inventory inv=Bukkit.createInventory(null,54,color("&8&lBUILD &6&lMARKET"));
+        List<String> categories=new ArrayList<>(); categories.add("All");
+        for(String key:ids()) if(validListing(key)){String cat=listings.getString("buildings."+key+".category","Other");if(!categories.contains(cat))categories.add(cat);}
+        String selected=shopCategories.getOrDefault(p.getUniqueId(),"All");
+        if(!categories.contains(selected)){selected="All";shopCategories.put(p.getUniqueId(),selected);}
+        inv.setItem(4,item(Material.BOOK,"&6Category: &f"+selected,List.of("&7Click to cycle categories")));
         inv.setItem(45,item(Material.ARROW,"&ePrevious page",List.of()));
         inv.setItem(49,item(Material.BARRIER,"&cClose",List.of()));
         inv.setItem(53,item(Material.ARROW,"&eNext page",List.of()));
-        List<String> ids=new ArrayList<>(ids()); ids.removeIf(id->!validListing(id));
-        int start=Math.max(0,page)*45;
+        List<String> ids=new ArrayList<>(ids()); ids.removeIf(id->!validListing(id) || (!selected.equals("All") && !listings.getString("buildings."+id+".category","Other").equalsIgnoreCase(selected)));
+        int start=safePage*45;
         for(int i=start;i<Math.min(start+45,ids.size());i++){
             String id=ids.get(i), path="buildings."+id;
             Material icon=Material.matchMaterial(listings.getString(path+".icon","BRICKS"));
@@ -98,6 +107,7 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
         if(!economy.has(p,price)){p.sendMessage(msg("&cYou don't have enough money."));return;}
         if(!economy.withdrawPlayer(p,price).transactionSuccess()){p.sendMessage(msg("&cPayment failed."));return;}
         pending.put(p.getUniqueId(),id);
+        rotations.put(p.getUniqueId(),0);
         ItemStack wand=item(Material.matchMaterial(getConfig().getString("settings.selection-wand","BLAZE_ROD"))==null?Material.BLAZE_ROD:Material.valueOf(getConfig().getString("settings.selection-wand","BLAZE_ROD")),
                 "&6BuildMarket Selection Wand",List.of("&7Right-click a block to set placement point.","&7Purchase: &f"+id,"&eUse /buildmarket cancel to cancel"));
         ItemMeta meta=wand.getItemMeta(); meta.getPersistentDataContainer().set(wandKey,PersistentDataType.BYTE,(byte)1); wand.setItemMeta(meta);
@@ -109,7 +119,7 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
     private void cancel(Player p){
         String id=pending.remove(p.getUniqueId());
         if(id!=null&&economy!=null){economy.depositPlayer(p,listings.getDouble("buildings."+id+".price"));p.sendMessage(msg("&ePurchase cancelled; payment refunded."));}
-        selections.remove(p.getUniqueId());
+        rotations.remove(p.getUniqueId()); selections.remove(p.getUniqueId());
     }
     @Override public boolean onCommand(CommandSender s,Command c,String label,String[] a){
         if(a.length==0){if(!(s instanceof Player p)){s.sendMessage("Players only.");return true;} if(!p.hasPermission("buildmarket.use")){p.sendMessage(msg("&cNo permission."));return true;}openShop(p,0);return true;}
@@ -131,8 +141,14 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
         String id=meta.getPersistentDataContainer().get(listingKey,PersistentDataType.STRING);
         if(id!=null){confirm(p,id);return;}
         if(e.getRawSlot()==49)p.closeInventory();
-        if(e.getRawSlot()==45)openShop(p,0);
-        if(e.getRawSlot()==53)openShop(p,1);
+        if(e.getRawSlot()==4){
+            List<String> cats=new ArrayList<>();cats.add("All");
+            for(String key:ids())if(validListing(key)){String cat=listings.getString("buildings."+key+".category","Other");if(!cats.contains(cat))cats.add(cat);}
+            int idx=cats.indexOf(shopCategories.getOrDefault(p.getUniqueId(),"All"));
+            shopCategories.put(p.getUniqueId(),cats.get((idx+1)%cats.size()));openShop(p,0);
+        }
+        if(e.getRawSlot()==45)openShop(p,Math.max(0,shopPages.getOrDefault(p.getUniqueId(),0)-1));
+        if(e.getRawSlot()==53)openShop(p,shopPages.getOrDefault(p.getUniqueId(),0)+1);
     }
     @EventHandler public void onInteract(PlayerInteractEvent e){
         if(e.getItem()==null||!e.getItem().hasItemMeta())return;
@@ -146,6 +162,10 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
             return;
         }
         if(kind==1&&e.getAction()==Action.RIGHT_CLICK_BLOCK){
+            if(p.isSneaking()){
+                int next=(rotations.getOrDefault(p.getUniqueId(),0)+1)%4;rotations.put(p.getUniqueId(),next);
+                p.sendMessage(msg("&eRotation set to &6"+(next*90)+"&e degrees."));return;
+            }
             String id=pending.get(p.getUniqueId());if(id==null){p.sendMessage(msg("&cNo active purchase."));return;}
             Location anchor=b.getLocation().add(0,1,0);
             p.getInventory().removeItem(e.getItem());
@@ -153,7 +173,7 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
                 try{
                     Schematic sch=Schematic.load(new File(schematicDir,listings.getString("buildings."+id+".file")));
                     getServer().getScheduler().runTask(this,()->{
-                        try{paste(p,sch,anchor,0);pending.remove(p.getUniqueId());p.sendMessage(msg("&aBuilding placed! Purchase consumed."));}
+                        try{paste(p,sch,anchor,rotations.getOrDefault(p.getUniqueId(),0));pending.remove(p.getUniqueId());rotations.remove(p.getUniqueId());p.sendMessage(msg("&aBuilding placed! Purchase consumed."));}
                         catch(Exception ex){economy.depositPlayer(p,listings.getDouble("buildings."+id+".price"));pending.remove(p.getUniqueId());p.sendMessage(msg("&cPaste failed; payment refunded."));getLogger().warning("Paste failed: "+ex.getMessage());}
                     });
                 }catch(Exception ex){getServer().getScheduler().runTask(this,()->{economy.depositPlayer(p,listings.getDouble("buildings."+id+".price"));pending.remove(p.getUniqueId());p.sendMessage(msg("&cCould not read schematic; payment refunded."));getLogger().warning("Schematic read failed: "+ex.getMessage());});}
@@ -164,20 +184,35 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
         if(!p.hasPermission("buildmarket.admin")&&!getConfig().getStringList("settings.allowed-worlds").isEmpty()
                 &&!getConfig().getStringList("settings.allowed-worlds").contains(anchor.getWorld().getName()))throw new IllegalStateException("World not allowed");
         long count=(long)s.w*s.h*s.l;if(count>getConfig().getInt("settings.max-schematic-blocks",100000))throw new IllegalStateException("Schematic too large");
+        int normalized=Math.floorMod(rotation,4);
         for(int y=0;y<s.h;y++)for(int z=0;z<s.l;z++)for(int x=0;x<s.w;x++){
             Material mat=s.blocks[(y*s.l+z)*s.w+x];if(mat==null||mat.isAir())continue;
-            int rx=x,rz=z,nw=s.w,nl=s.l;
-            if(rotation==1){rx=s.l-1-z;rz=x;nw=s.l;nl=s.w;}
-            Location at=anchor.clone().add(rx,y,rz);Block target=at.getBlock();
+            int rx,rz;
+            if(normalized==1){rx=s.l-1-z;rz=x;}
+            else if(normalized==2){rx=s.w-1-x;rz=s.l-1-z;}
+            else if(normalized==3){rx=z;rz=s.w-1-x;}
+            else{rx=x;rz=z;}
+            Location at=anchor.clone().add(rx,y,rz);
+            if(at.getY()<at.getWorld().getMinHeight()||at.getY()>=at.getWorld().getMaxHeight())throw new IllegalStateException("Building exceeds world height");
+            if(!at.getWorld().getWorldBorder().isInside(at))throw new IllegalStateException("Building exceeds world border");
+            Block target=at.getBlock();
             if(getConfig().getBoolean("settings.prevent-overlap",true)&&!target.isEmpty())throw new IllegalStateException("Placement overlaps existing blocks");
         }
         for(int y=0;y<s.h;y++)for(int z=0;z<s.l;z++)for(int x=0;x<s.w;x++){
             Material mat=s.blocks[(y*s.l+z)*s.w+x];if(mat==null)continue;
-            int rx=x,rz=z;if(rotation==1){rx=s.l-1-z;rz=x;}else if(rotation==2){rx=s.w-1-x;rz=s.l-1-z;}else if(rotation==3){rx=z;rz=s.w-1-x;}
-            Block target=anchor.clone().add(rx,y,rz).getBlock();target.setType(mat,false);
+            int rx,rz;
+            if(normalized==1){rx=s.l-1-z;rz=x;}
+            else if(normalized==2){rx=s.w-1-x;rz=s.l-1-z;}
+            else if(normalized==3){rx=z;rz=s.w-1-x;}
+            else{rx=x;rz=z;}
+            anchor.clone().add(rx,y,rz).getBlock().setType(mat,false);
         }
     }
-    @EventHandler public void onQuit(PlayerQuitEvent e){selections.remove(e.getPlayer().getUniqueId());}
+    @EventHandler public void onQuit(PlayerQuitEvent e){
+        Player p=e.getPlayer();UUID uuid=p.getUniqueId();String id=pending.remove(uuid);
+        if(id!=null&&economy!=null){economy.depositPlayer(p,listings.getDouble("buildings."+id+".price"));getLogger().info("Refunded pending BuildMarket purchase for "+p.getName()+" after disconnect.");}
+        rotations.remove(uuid);selections.remove(uuid);shopPages.remove(uuid);shopCategories.remove(uuid);
+    }
     private static final class Selection{Location a,b;}
     private static final class Schematic{
         int w,h,l;Material[] blocks;
