@@ -3,6 +3,8 @@ package com.zennbu.buildmarket;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.*;
 import org.bukkit.block.Block;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.block.structure.StructureRotation;
 import org.bukkit.command.*;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -275,7 +277,23 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
             else if(normalized==2){rx=s.w-1-x;rz=s.l-1-z;}
             else if(normalized==3){rx=z;rz=s.w-1-x;}
             else{rx=x;rz=z;}
-            anchor.clone().add(rx,y,rz).getBlock().setType(mat,false);
+            Block target=anchor.clone().add(rx,y,rz).getBlock();
+            int sourceIndex=(y*s.l+z)*s.w+x;
+            target.setType(mat,false);
+            String state=s.blockStates==null?null:s.blockStates[sourceIndex];
+            if(state!=null&&!state.isBlank()){
+                try{
+                    BlockData blockData=Bukkit.createBlockData(state);
+                    StructureRotation turn=switch(normalized){
+                        case 1->StructureRotation.CLOCKWISE_90;
+                        case 2->StructureRotation.CLOCKWISE_180;
+                        case 3->StructureRotation.COUNTERCLOCKWISE_90;
+                        default->StructureRotation.NONE;
+                    };
+                    if(normalized!=0)blockData.rotate(turn);
+                    target.setBlockData(blockData,false);
+                }catch(IllegalArgumentException ignored){target.setType(mat,false);}
+            }
         }
     }
     @EventHandler public void onQuit(PlayerQuitEvent e){
@@ -285,14 +303,14 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
     }
     private static final class Selection{Location a,b;}
     private static final class Schematic{
-        int w,h,l;Material[] blocks;
+        int w,h,l;Material[] blocks;String[] blockStates;
         static Schematic load(File f)throws Exception{
             if(!f.isFile())throw new FileNotFoundException(f.getName());
             try(DataInputStream in=new DataInputStream(new BufferedInputStream(new GZIPInputStream(Files.newInputStream(f.toPath()))))){
                 Nbt n=new Nbt(in);Map<String,Object> root=n.readRoot();Schematic s=new Schematic();
                 s.w=num(root.get("Width"));s.h=num(root.get("Height"));s.l=num(root.get("Length"));
                 if(s.w<1||s.h<1||s.l<1||((long)s.w*s.h*s.l)>500000)throw new IOException("Invalid dimensions");
-                s.blocks=new Material[s.w*s.h*s.l];
+                s.blocks=new Material[s.w*s.h*s.l];s.blockStates=new String[s.blocks.length];
                 Map<?,?> spongeBlocks=root.get("Blocks") instanceof Map<?,?> nested?nested:null;
                 Object pal=root.get("Palette");
                 Object raw=root.get("BlockData");
@@ -302,14 +320,20 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
                 }
                 if(pal instanceof Map<?,?> palette&&raw instanceof byte[] bytes){
                     Map<Integer,Material> byId=new HashMap<>();
+                    Map<Integer,String> stateById=new HashMap<>();
                     for(Map.Entry<?,?> entry:palette.entrySet()){
                         if(entry.getValue() instanceof Number number){
-                            Material material=Material.matchMaterial(String.valueOf(entry.getKey()));
-                            if(material!=null)byId.put(number.intValue(),material);
+                            String state=String.valueOf(entry.getKey());
+                            String materialName=state.contains("[")?state.substring(0,state.indexOf('[')):state;
+                            Material material=Material.matchMaterial(materialName);
+                            if(material!=null){byId.put(number.intValue(),material);stateById.put(number.intValue(),state);}
                         }
                     }
                     int[] values=varints(bytes,s.blocks.length);
-                    for(int i=0;i<values.length;i++)s.blocks[i]=byId.getOrDefault(values[i],Material.AIR);
+                    for(int i=0;i<values.length;i++){
+                        s.blocks[i]=byId.getOrDefault(values[i],Material.AIR);
+                        s.blockStates[i]=stateById.get(values[i]);
+                    }
                 }else if(root.get("Blocks") instanceof byte[] legacy){
                     byte[] blockData=root.get("Data") instanceof byte[] d?d:new byte[legacy.length];
                     byte[] add=root.get("AddBlocks") instanceof byte[] a?a:null;
