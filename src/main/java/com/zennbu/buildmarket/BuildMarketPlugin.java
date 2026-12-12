@@ -364,6 +364,7 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
         }
         restoreContainerData(s,anchor,normalized);
     }
+    // Restores basic vanilla container slots; custom item components are intentionally not fabricated.
     private void restoreContainerData(Schematic schematic,Location anchor,int rotation){
         for(BlockEntityData entity:schematic.blockEntities){
             int rx,rz;
