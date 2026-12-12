@@ -41,3 +41,7 @@ Supported formats planned: Sponge `.schem` and legacy `.schematic`. The native r
 
 ## Build
 Run `gradle clean build`. GitHub Actions uploads the compiled JAR as the `BuildMarket-JAR` artifact.
+
+
+## Current milestone
+The initial plugin bootstrap is committed. The CI workflow has been corrected and will compile the project on the next push. The marketplace GUI, wand selection, native schematic readers, rotation, and safe paid paste pipeline are the next implementation milestones.
