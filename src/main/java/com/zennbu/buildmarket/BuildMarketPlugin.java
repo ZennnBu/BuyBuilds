@@ -134,6 +134,7 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
         ItemMeta meta=wand.getItemMeta(); meta.getPersistentDataContainer().set(wandKey,PersistentDataType.BYTE,(byte)1); wand.setItemMeta(meta);
         HashMap<Integer,ItemStack> leftovers=p.getInventory().addItem(wand);
         if(!leftovers.isEmpty()){economy.depositPlayer(p,price);pending.remove(p.getUniqueId());p.sendMessage(msg("&cInventory full. Payment refunded."));return;}
+        saveRestartRefund(p.getUniqueId(),price);
         p.sendMessage(msg("&aPurchase successful! Selection wand delivered. Right-click your desired placement anchor."));
         p.closeInventory();
     }
@@ -228,6 +229,12 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
         rotations.remove(p.getUniqueId()); selections.remove(p.getUniqueId());removePaidWands(p);
         previewAnchors.remove(p.getUniqueId());previewSchematics.remove(p.getUniqueId());
     }
+    @Override public void onDisable(){
+        for(Map.Entry<UUID,String> entry:pending.entrySet()){
+            double amount=listings.getDouble("buildings."+entry.getValue()+".price",-1);
+            if(Double.isFinite(amount)&&amount>=0)saveRestartRefund(entry.getKey(),amount);
+        }
+    }
     @Override public boolean onCommand(CommandSender s,Command c,String label,String[] a){
         if(a.length==0){if(!(s instanceof Player p)){s.sendMessage("Players only.");return true;} if(!p.hasPermission("buildmarket.use")){p.sendMessage(msg("&cNo permission."));return true;}openShop(p,0);return true;}
         if(a[0].equalsIgnoreCase("reload")&&s.hasPermission("buildmarket.admin")){reloadFiles();hookEconomy();s.sendMessage(msg("&aReloaded."));return true;}
@@ -245,7 +252,7 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
         ItemStack wand=item(Material.BLAZE_ROD,"&6BuildMarket Admin Selection Wand",List.of("&7Left-click: first corner","&7Right-click: second corner"));
         ItemMeta m=wand.getItemMeta();m.getPersistentDataContainer().set(wandKey,PersistentDataType.BYTE,(byte)2);wand.setItemMeta(m);p.getInventory().addItem(wand);
     }
-    @Override public List<String> onTabComplete(CommandSender s,Command c,String a,String[] args){return args.length==1?List.of("reload","wand","cancel","status").stream().filter(x->x.startsWith(args[0].toLowerCase())).toList():List.of();}
+    @Override public List<String> onTabComplete(CommandSender s,Command c,String a,String[] args){return args.length==1?List.of("reload","wand","cancel","status","preview").stream().filter(x->x.startsWith(args[0].toLowerCase())).toList():List.of();}
     @EventHandler public void onClick(InventoryClickEvent e){
         if(!(e.getWhoClicked() instanceof Player p))return;
         if(e.getView().getTitle().equals(previewTitle)){
