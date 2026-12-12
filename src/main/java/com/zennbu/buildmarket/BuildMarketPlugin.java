@@ -82,11 +82,12 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
         for(String key:ids()) if(validListing(key)){String cat=listings.getString("buildings."+key+".category","Other");if(!categories.contains(cat))categories.add(cat);}
         String selected=shopCategories.getOrDefault(p.getUniqueId(),"All");
         if(!categories.contains(selected)){selected="All";shopCategories.put(p.getUniqueId(),selected);}
-        inv.setItem(4,item(Material.BOOK,"&6Category: &f"+selected,List.of("&7Click to cycle categories")));
+        final String activeCategory=selected;
+        inv.setItem(4,item(Material.BOOK,"&6Category: &f"+activeCategory,List.of("&7Click to cycle categories")));
         inv.setItem(45,item(Material.ARROW,"&ePrevious page",List.of()));
         inv.setItem(49,item(Material.BARRIER,"&cClose",List.of()));
         inv.setItem(53,item(Material.ARROW,"&eNext page",List.of()));
-        List<String> ids=new ArrayList<>(ids()); ids.removeIf(id->!validListing(id) || (!selected.equals("All") && !listings.getString("buildings."+id+".category","Other").equalsIgnoreCase(selected)));
+        List<String> ids=new ArrayList<>(ids()); ids.removeIf(id->!validListing(id) || (!activeCategory.equals("All") && !listings.getString("buildings."+id+".category","Other").equalsIgnoreCase(activeCategory)));
         int start=safePage*45;
         for(int i=start;i<Math.min(start+45,ids.size());i++){
             String id=ids.get(i), path="buildings."+id;
