@@ -108,8 +108,9 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
         if(!economy.withdrawPlayer(p,price).transactionSuccess()){p.sendMessage(msg("&cPayment failed."));return;}
         pending.put(p.getUniqueId(),id);
         rotations.put(p.getUniqueId(),0);
-        ItemStack wand=item(Material.matchMaterial(getConfig().getString("settings.selection-wand","BLAZE_ROD"))==null?Material.BLAZE_ROD:Material.valueOf(getConfig().getString("settings.selection-wand","BLAZE_ROD")),
-                "&6BuildMarket Selection Wand",List.of("&7Right-click a block to set placement point.","&7Purchase: &f"+id,"&eUse /buildmarket cancel to cancel"));
+        Material wandType=Material.matchMaterial(getConfig().getString("settings.selection-wand","BLAZE_ROD"));
+        if(wandType==null||!wandType.isItem())wandType=Material.BLAZE_ROD;
+        ItemStack wand=item(wandType,"&6BuildMarket Selection Wand",List.of("&7Right-click a block to place.","&7Sneak + right-click: rotate 90°","&7Current rotation: 0°","&7Purchase: &f"+id,"&eUse /buildmarket cancel to cancel"));
         ItemMeta meta=wand.getItemMeta(); meta.getPersistentDataContainer().set(wandKey,PersistentDataType.BYTE,(byte)1); wand.setItemMeta(meta);
         HashMap<Integer,ItemStack> leftovers=p.getInventory().addItem(wand);
         if(!leftovers.isEmpty()){economy.depositPlayer(p,price);pending.remove(p.getUniqueId());p.sendMessage(msg("&cInventory full. Payment refunded."));return;}
@@ -171,12 +172,16 @@ public final class BuildMarketPlugin extends JavaPlugin implements Listener, Com
             p.getInventory().removeItem(e.getItem());
             getServer().getScheduler().runTaskAsynchronously(this,()->{
                 try{
-                    Schematic sch=Schematic.load(new File(schematicDir,listings.getString("buildings."+id+".file")));
+                    File schematicFile=new File(schematicDir,listings.getString("buildings."+id+".file"));
+                    Schematic sch=Schematic.load(schematicFile);
                     getServer().getScheduler().runTask(this,()->{
+                        if(!p.isOnline()||!id.equals(pending.get(p.getUniqueId())))return;
                         try{paste(p,sch,anchor,rotations.getOrDefault(p.getUniqueId(),0));pending.remove(p.getUniqueId());rotations.remove(p.getUniqueId());p.sendMessage(msg("&aBuilding placed! Purchase consumed."));}
-                        catch(Exception ex){economy.depositPlayer(p,listings.getDouble("buildings."+id+".price"));pending.remove(p.getUniqueId());p.sendMessage(msg("&cPaste failed; payment refunded."));getLogger().warning("Paste failed: "+ex.getMessage());}
+                        catch(Exception ex){economy.depositPlayer(p,listings.getDouble("buildings."+id+".price"));pending.remove(p.getUniqueId());rotations.remove(p.getUniqueId());p.sendMessage(msg("&cPaste failed; payment refunded."));getLogger().warning("Paste failed: "+ex.getMessage());}
                     });
-                }catch(Exception ex){getServer().getScheduler().runTask(this,()->{economy.depositPlayer(p,listings.getDouble("buildings."+id+".price"));pending.remove(p.getUniqueId());p.sendMessage(msg("&cCould not read schematic; payment refunded."));getLogger().warning("Schematic read failed: "+ex.getMessage());});}
+                }catch(Exception ex){getServer().getScheduler().runTask(this,()->{
+                        if(!p.isOnline()||!id.equals(pending.get(p.getUniqueId())))return;
+                        economy.depositPlayer(p,listings.getDouble("buildings."+id+".price"));pending.remove(p.getUniqueId());rotations.remove(p.getUniqueId());p.sendMessage(msg("&cCould not read schematic; payment refunded."));getLogger().warning("Schematic read failed: "+ex.getMessage());});}
             });
         }
     }
